@@ -1,55 +1,98 @@
 import json
 import datetime
+from typing import List, Optional
+
 filename = "tasks.json"
 
 class TaskTracker:
-    def __init__(self):
-        self.tasks = {}
+    def __init__(self, filename: str = filename):
+        self.filename = filename
 
-    def add_task(self, id, description, status):
-        #create json object to append to file
+    def _read_tasks(self) -> List[dict]:
+        try:
+            with open(self.filename, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, list):
+                    return data
+                return []
+        except (FileNotFoundError, json.JSONDecodeError):
+            return []
+
+    def _write_tasks(self, tasks: List[dict]) -> None:
+        with open(self.filename, "w", encoding="utf-8") as f:
+            json.dump(tasks, f, indent=4)
+
+    def _now_iso(self) -> str:
+        return datetime.datetime.now().isoformat()
+
+    def add_task(self, description: str) -> dict:
+        tasks = self._read_tasks()
+        new_id = (tasks[-1]["id"] + 1) if tasks else 1
+        now = self._now_iso()
         new_task = {
-            "id": id,
+            "id": new_id,
             "description": description,
-            "status": status,
-            "createdAt": datetime.datetime.now(),
-            "updatedAt": datetime.datetime.now()
-            }
-        with open(filename, "w") as file:
-            file_data = json.load(file)
-            file_data.append(new_task)
-            json.dump(file_data, file, indent=4)
-    
-    def update_task(self, id, description=None, status=None):
-        #update task in json file
-        with open(filename, "w") as file:
-            file_data = json.load(file)
-            for task in file_data:
-                if task["id"] == id:
-                    if description:
-                        task["description"] = description
-                    if status:
-                        task["status"] = status
-                    task["updatedAt"] = datetime.datetime.now()
-            json.dump(file_data, file, indent=4)
+            "status": "to-do",
+            "createdAt": now,
+            "updatedAt": now,
+        }
+        tasks.append(new_task)
+        self._write_tasks(tasks)
+        print(f"Task added successfully (ID: {new_id})")
+        return new_task
 
-    def delete_task(self, id):
-        #delete task from json file
-        with open(filename, "w") as file:
-            file_data = json.load(file)
-            file_data = [task for task in file_data if task["id"] != id]
-            json.dump(file_data, file, indent=4)
+    def update_task(self, id: int, description: Optional[str] = None) -> bool:
+        tasks = self._read_tasks()
+        for task in tasks:
+            if task.get("id") == id:
+                if description:
+                    task["description"] = description
+                task["updatedAt"] = self._now_iso()
+                self._write_tasks(tasks)
+                print(f"Task updated successfully (ID: {id})")
+                return True
+        print(f"No task found with ID: {id}")
+        return False
 
-    def list_tasks(self, status=None):
-        #list all tasks from json file
-        listed_tasks = []
-        with open(filename, "r") as file:
-            file_data = json.load(file)
-            if not status:
-                for task in file_data:
-                    listed_tasks.append("Task: {} | Description: {} | Status: {} | Created At: {} | Updated At: {}".format(task["id"], task["description"], task["status"], task["createdAt"], task["updatedAt"]))
-            else:
-                for task in file_data:
-                    if task["status"] == status:
-                        listed_tasks.append("Task: {} | Description: {} | Status: {} | Created At: {} | Updated At: {}".format(task["id"], task["description"], task["status"], task["createdAt"], task["updatedAt"]))
-        return listed_tasks
+    def mark_task(self, status: str, id: int) -> bool:
+        tasks = self._read_tasks()
+        for task in tasks:
+            if task.get("id") == id:
+                if status == "mark-in-progress":
+                    task["status"] = "in-progress"
+                elif status == "mark-done":
+                    task["status"] = "done"
+                else:
+                    print(f"Unknown status command: {status}")
+                    return False
+                task["updatedAt"] = self._now_iso()
+                self._write_tasks(tasks)
+                print(f"Task {id} marked as {task['status']}")
+                return True
+        print(f"No task found with ID: {id}")
+        return False
+
+    def delete_task(self, id: int) -> bool:
+        tasks = self._read_tasks()
+        new_tasks = [t for t in tasks if t.get("id") != id]
+        if len(new_tasks) == len(tasks):
+            print(f"No task found with ID: {id}")
+            return False
+        self._write_tasks(new_tasks)
+        print(f"Task deleted successfully (ID: {id})")
+        return True
+
+    def list_tasks(self, status: Optional[str] = None) -> List[str]:
+        tasks = self._read_tasks()
+        listed: List[str] = []
+        for task in tasks:
+            if status is None or task.get("status") == status:
+                line = (
+                    f"Task: {task.get('id')} | Description: {task.get('description')} | Status: {task.get('status')} | "
+                    f"Created At: {task.get('createdAt')} | Updated At: {task.get('updatedAt')}"
+                )
+                listed.append(line)
+                print(line)
+        if not listed:
+            print("No tasks found.")
+        return listed
